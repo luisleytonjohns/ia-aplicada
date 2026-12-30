@@ -13,6 +13,9 @@
     ['avance', 'Mi avance', '<path d="M4 20h16M7 16v-4M12 16V8M17 16v-7"/>']
   ];
   const ASISTIO = a => !!(a && ['presente', 'atrasado', 'justificado'].indexOf(a.estado) >= 0);
+  /** Puede trabajar en la sesión: registró asistencia o el docente le habilitó las actividades. */
+  const PUEDE = s => ASISTIO(s.asistencia) || !!(s.habilitacion && s.habilitacion.vigente);
+  const fDMA = f => f ? f.slice(8, 10) + '-' + f.slice(5, 7) + '-' + f.slice(0, 4) : '';
   /** Se puede trabajar: sesión abierta, ya realizada o de hoy, y el día de la clase o con la entrega aún abierta. */
   const EN_PLAZO = (s, h) => s.estado === 'abierta' && !!s.fecha && s.fecha <= h && (s.fecha === h || !!s.entrega_abierta);
   const hoy = () => window.Sesiones.hoy();
@@ -133,7 +136,8 @@
     ses.forEach(x => {
       const ref = 'Sesión ' + x.numero + ' · ' + x.titulo, href = '#sesion/' + x.id;
       if (!obs && x.estado === 'abierta' && x.fecha === h && !ASISTIO(x.asistencia)) items.push({ c: 'naranja', t: 'Registra tu asistencia', r: ref, d: 'Con el código que el docente proyecta en la sala', href: href });
-      if (!obs && EN_PLAZO(x, h) && ASISTIO(x.asistencia) && x.n_enviadas < x.n_tareas) items.push({ c: 'naranja', t: 'Te faltan ' + (x.n_tareas - x.n_enviadas) + ' de ' + x.n_tareas + ' tareas por enviar', r: ref, d: (x.cierre_enviado ? '' : 'Incluye la actividad de cierre · ') + 'Plazo: mientras la entrega esté abierta', href: href });
+      if (!obs && x.habilitacion && x.habilitacion.vigente && x.n_enviadas < x.n_tareas) items.push({ c: 'naranja', t: 'Te faltan ' + (x.n_tareas - x.n_enviadas) + ' de ' + x.n_tareas + ' tareas por enviar', r: ref, d: 'Habilitadas por el docente · plazo: ' + fDMA(x.habilitacion.hasta) + ' a las 23:59', href: href });
+      else if (!obs && EN_PLAZO(x, h) && ASISTIO(x.asistencia) && x.n_enviadas < x.n_tareas) items.push({ c: 'naranja', t: 'Te faltan ' + (x.n_tareas - x.n_enviadas) + ' de ' + x.n_tareas + ' tareas por enviar', r: ref, d: (x.cierre_enviado ? '' : 'Incluye la actividad de cierre · ') + 'Plazo: mientras la entrega esté abierta', href: href });
       if (x.control_abierto) items.push({ c: 'cobalto', t: 'Control de lectura disponible', r: ref, d: 'Respóndelo durante la clase', href: href });
     });
     const prox = ses.filter(x => x.fecha && x.fecha > h && x.materiales_visibles && x.materiales && x.materiales.length).sort((a, b) => a.fecha < b.fecha ? -1 : 1)[0];
@@ -208,11 +212,12 @@
     let d; try { d = await cargar(); } catch (e) { return error(c, e); }
     if (!$('#contenido')) return;
     const obs = d.rol === 'observador', g = grupos(d.sesiones), h = hoy();
-    const conAsis = d.sesiones.filter(s => obs || ASISTIO(s.asistencia));
+    const conAsis = d.sesiones.filter(s => obs || PUEDE(s));
     const tot = conAsis.reduce((a, s) => a + s.n_tareas, 0), env = conAsis.reduce((a, s) => a + s.n_enviadas, 0);
     const bloque = s => {
-      const asistio = obs || ASISTIO(s.asistencia), pasada = s.estado === 'cerrada' || (s.fecha && s.fecha < h);
-      const nota = asistio ? (EN_PLAZO(s, h) ? 'Plazo: mientras la entrega esté abierta' : (pasada ? 'Entrega cerrada' : '')) : (pasada ? 'No registraste asistencia en esta sesión' : 'Se abren en clase, al registrar tu asistencia');
+      const asistio = obs || PUEDE(s), pasada = s.estado === 'cerrada' || (s.fecha && s.fecha < h);
+      const hab = !obs && s.habilitacion && s.habilitacion.vigente;
+      const nota = asistio ? (hab ? 'Habilitadas por el docente hasta el ' + fDMA(s.habilitacion.hasta) : EN_PLAZO(s, h) ? 'Plazo: mientras la entrega esté abierta' : (pasada ? 'Entrega cerrada' : '')) : (pasada ? 'No registraste asistencia en esta sesión' : 'Se abren en clase, al registrar tu asistencia');
       return '<section class="tarjeta tar-ses"><a class="mat-cab" href="#sesion/' + esc(s.id) + '"><span class="num">' + s.numero + '</span><div><b>' + esc(s.titulo) + '</b><small>' + esc([s.fecha ? M.fechaCorta(s.fecha) : 'Fecha por definir', nota].filter(Boolean).join(' · ')) + '</small></div>' +
         (asistio ? '<span class="tar-pct">' + s.n_enviadas + '/' + s.n_tareas + '</span>' : '') + '</a>' +
         '<ul class="hf-tareas">' + (s.tareas || []).map(t => '<li>' + icoEstado(t, !asistio) + '<span>' + esc(t.titulo) + '<small>' + esc(T().TIPOS[t.tipo] || t.tipo) + (t.minutos ? ' · unos ' + t.minutos + ' min' : '') + '</small></span>' + (asistio ? chipTarea(t) : (pasada ? '<span class="chip gris">No disponible</span>' : chipTarea(t, true))) + '</li>').join('') + '</ul></section>';

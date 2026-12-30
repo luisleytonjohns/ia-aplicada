@@ -12,7 +12,7 @@
     'misSesiones', 'verSesion', 'listarSesiones', 'generarSesiones', 'verSesionDocente', 'guardarSesion', 'cambiarEstadoSesiones', 'cambiarAperturaSesion',
     'registrarAsistencia', 'guardarRespuesta', 'subirArchivo', 'guardarTareas', 'codigoAsistencia', 'listarAsistencia', 'marcarAsistencia', 'entregasSesion', 'verRespuesta',
     'cargarTareasBase', 'actualizarPlanBase', 'completarGuiasBase', 'cambiarAccesoInscripcion', 'miAvance', 'cambiarRolInscripcion',
-    'listarRevisionActividad', 'listarRevisionEstudiante', 'verRevision', 'guardarRevision', 'contadorRevision', 'miPortafolio', 'descargarPortafolio'];
+    'listarRevisionActividad', 'listarRevisionEstudiante', 'verRevision', 'guardarRevision', 'contadorRevision', 'miPortafolio', 'descargarPortafolio', 'habilitarActividades'];
 
   const M = window.M = { estado: { token: null, sesion: null, versionId: null }, CONTRATO: CONTRATO, ESPERA_MAX_MS: 40000 };
   const app = () => document.getElementById('app');

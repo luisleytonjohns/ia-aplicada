@@ -219,21 +219,56 @@
     $('#pc-pantalla', m.el).onclick = () => { const x = m.el.querySelector('.modal'); if (x.requestFullscreen) x.requestFullscreen().catch(() => {}); };
   }
 
+  /* ---------- Habilitar actividades a quien faltó ---------- */
+  const ASISTE = a => !!(a && ['presente', 'atrasado', 'justificado'].indexOf(a.estado) >= 0);
+  const enDias = n => { const f = new Date(Date.now() + n * 86400000), z = k => String(k).padStart(2, '0'); return f.getFullYear() + '-' + z(f.getMonth() + 1) + '-' + z(f.getDate()); };
+  const fDMA = f => f ? f.slice(8, 10) + '-' + f.slice(5, 7) + '-' + f.slice(0, 4) : '';
+  /** Control para habilitar o quitar: chip con el plazo, o fecha y botón. */
+  function habilitarHTML(sesionId, usuarioId, hab) {
+    const k = ' data-hs="' + esc(sesionId) + '" data-hu="' + esc(usuarioId) + '"';
+    return '<span class="habil">' + (hab ? '<span class="chip ' + (hab.vigente ? 'info' : 'gris') + '">' + (hab.vigente ? 'Habilitado hasta el ' : 'Plazo vencido el ') + fDMA(hab.hasta) + '</span><button class="btn t peq" type="button" data-hquitar' + k + '>Quitar</button>' : '') +
+      '<input type="date" data-hfecha' + k + ' value="' + (hab && hab.vigente ? hab.hasta : enDias(7)) + '" min="' + enDias(0) + '" aria-label="Plazo para enviar"><button class="btn s peq" type="button" data-hok' + k + '>' + (hab ? 'Cambiar plazo' : 'Habilitar actividades') + '</button></span>';
+  }
+  /** Activa los controles de habilitación de un contenedor. alCambiar recibe la habilitación nueva o null. */
+  function activarHabilitar(cont, msg, alCambiar) {
+    const enviar = async (btn, hasta) => M.ocupado(btn, async () => {
+      try {
+        const r = await M.api('habilitarActividades', { sesion_id: btn.dataset.hs, usuario_id: btn.dataset.hu, hasta: hasta });
+        M.msg(msg, r.habilitacion ? 'Actividades habilitadas hasta el ' + fDMA(r.habilitacion.hasta) + ' a las 23:59. La asistencia no cambia.' : 'Habilitación quitada.', 'ok');
+        alCambiar(btn, r.habilitacion);
+      } catch (e) { M.msg(msg, e.message, 'mal'); }
+    });
+    cont.querySelectorAll('[data-hok]').forEach(b => { b.onclick = () => { const f = b.parentNode.querySelector('[data-hfecha]'); enviar(b, f ? f.value : ''); }; });
+    cont.querySelectorAll('[data-hquitar]').forEach(b => { b.onclick = () => enviar(b, ''); });
+  }
+
   /* ---------- Lista de asistencia con registro manual ---------- */
   async function listaAsistencia(id) {
     const d = await M.api('listarAsistencia', { sesion_id: id });
     const op = (a, v, t) => '<option value="' + v + '"' + ((a ? a.estado : '') === v ? ' selected' : '') + '>' + t + '</option>';
+    const celdaAct = x => ASISTE(x.asistencia) && !x.habilitacion ? '<span class="sub">Trabaja en clase</span>' : habilitarHTML(id, x.id, x.habilitacion);
     const m = M.modal('Asistencia · Sesión ' + d.sesion.numero,
-      (d.estudiantes.length ? '<div class="tabla"><table><thead><tr><th>Estudiante</th><th>Registro</th><th>Estado</th></tr></thead><tbody>' + d.estudiantes.map(x =>
+      (d.estudiantes.length ? '<div class="tabla"><table><thead><tr><th>Estudiante</th><th>Registro</th><th>Estado</th><th>Actividades</th></tr></thead><tbody>' + d.estudiantes.map(x =>
         '<tr><td><div class="persona">' + (x.foto_mini ? '<img class="foto" src="' + esc(x.foto_mini) + '" alt="">' : '') + '<div><b>' + esc(x.nombre) + '</b><small>' + esc(x.correo) + '</small></div></div></td>' +
         '<td>' + (x.asistencia ? esc(x.asistencia.hora) + (x.asistencia.via === 'docente' ? ' · a mano' : ' · con código') : '<span class="sub">Sin registro</span>') + '</td>' +
-        '<td><select data-u="' + esc(x.id) + '">' + op(x.asistencia, '', 'Sin registro') + op(x.asistencia, 'presente', 'Presente') + op(x.asistencia, 'atrasado', 'Atrasado') + op(x.asistencia, 'justificado', 'Justificado') + op(x.asistencia, 'ausente', 'Ausente') + '</select></td></tr>').join('') + '</tbody></table></div>'
+        '<td><select data-u="' + esc(x.id) + '">' + op(x.asistencia, '', 'Sin registro') + op(x.asistencia, 'presente', 'Presente') + op(x.asistencia, 'atrasado', 'Atrasado') + op(x.asistencia, 'justificado', 'Justificado') + op(x.asistencia, 'ausente', 'Ausente') + '</select></td>' +
+        '<td data-act="' + esc(x.id) + '">' + celdaAct(x) + '</td></tr>').join('') + '</tbody></table></div>' +
+        '<p class="sub" style="font-size:.82rem;margin:0">Quien faltó puede hacer igual las actividades: elige hasta qué día y presiona Habilitar actividades. Su asistencia no cambia y puede enviar hasta las 23:59 de ese día, aunque cierres la entrega o la sesión.</p>'
         : '<div class="vacio">Aún no hay estudiantes inscritos.</div>') + '<div id="la-msg"></div>');
     m.el.querySelector('.modal').classList.add('ancho');
+    const reactivar = () => activarHabilitar(m.el, $('#la-msg', m.el), (btn, hab) => {
+      const x = d.estudiantes.find(y => y.id === btn.dataset.hu); x.habilitacion = hab;
+      const td = m.el.querySelector('[data-act="' + x.id + '"]'); td.innerHTML = celdaAct(x); reactivar();
+    });
+    reactivar();
     m.el.querySelectorAll('select[data-u]').forEach(sel => {
       const previo = sel.value;
       sel.onchange = async () => {
-        try { await M.api('marcarAsistencia', { sesion_id: id, usuario_id: sel.dataset.u, estado: sel.value }); M.msg($('#la-msg', m.el), 'Asistencia actualizada.', 'ok'); }
+        try {
+          const r = await M.api('marcarAsistencia', { sesion_id: id, usuario_id: sel.dataset.u, estado: sel.value }); M.msg($('#la-msg', m.el), 'Asistencia actualizada.', 'ok');
+          const x = d.estudiantes.find(y => y.id === sel.dataset.u); x.asistencia = r.asistencia;
+          const td = m.el.querySelector('[data-act="' + x.id + '"]'); if (td) { td.innerHTML = celdaAct(x); reactivar(); }
+        }
         catch (e) { sel.value = previo; M.msg($('#la-msg', m.el), e.message, 'mal'); }
       };
     });
@@ -396,8 +431,9 @@
       e.calificaciones.map(x => '<div><small>' + esc(x.componente.replace(/ y controles de lectura/, '')) + '</small><b class="c">' + notaTxt(x.nota) + '</b></div>').join('') + '</div>' +
       '<button class="btn s" type="button" id="rv-word">Portafolio en Word</button></div><div id="rv-emsg"></div>' +
       '<div class="rv-grid est"><section class="tabla rv-tabla-est"><table><thead><tr><th>Actividad</th><th>Se revisa con</th><th>Estado</th><th>Resultado</th></tr></thead><tbody>' +
-      (d.sesiones.length ? d.sesiones.map(s => '<tr class="rv-sesfila"><td colspan="4">Sesión ' + s.numero + ' · ' + esc(s.titulo) + (s.asistencia ? '' : ' · <span class="sub">sin asistencia</span>') + '</td></tr>' + s.tareas.map(t =>
-        '<tr class="' + (t.respuesta_id && !t.borrador ? 'rv-click' : '') + (t.respuesta_id === R.respSel ? ' activo' : '') + '" data-r="' + esc(t.respuesta_id) + '"><td>' + esc(t.titulo) + '</td><td>' + modo(t) + '</td><td>' + chipRev(t.estado, t.borrador) + '</td><td><b>' + res(t) + '</b></td></tr>').join('')).join('')
+      (d.sesiones.length ? d.sesiones.map(s => '<tr class="rv-sesfila"><td colspan="4"><div class="rv-sesfila-in"><span>Sesión ' + s.numero + ' · ' + esc(s.titulo) + (s.asistio ? '' : ' · <span class="chip mal">' + (s.asistencia ? esc(s.asistencia.estado) : 'sin asistencia') + '</span>') + '</span>' +
+        (s.asistio && !s.habilitacion ? '' : habilitarHTML(s.id, e.id, s.habilitacion)) + '</div></td></tr>' + s.tareas.map(t =>
+        '<tr class="' + (t.respuesta_id && !t.borrador ? 'rv-click' : '') + (t.respuesta_id && t.respuesta_id === R.respSel ? ' activo' : '') + '" data-r="' + esc(t.respuesta_id) + '"><td>' + esc(t.titulo) + '</td><td>' + modo(t) + '</td><td>' + chipRev(t.estado, t.borrador) + '</td><td><b>' + res(t) + '</b></td></tr>').join('')).join('')
         : '<tr><td colspan="4" class="vacio">Aún no hay sesiones abiertas.</td></tr>') + '</tbody></table></section><section class="rv-panel" id="rv-panel"><p class="sub">Elige una actividad enviada para revisarla.</p></section></div>';
     $('#rv-est', c).onchange = ev => { R.usuarioEst = ev.target.value; R.respSel = ''; M.conVelo(() => revPorEstudiante(c)); };
     const bw = $('#rv-word', c);
@@ -411,6 +447,7 @@
       M.conVelo(() => revisor($('#rv-panel', c), rid, { alGuardar: () => { actualizarContador(); M.conVelo(() => revPorEstudiante(c)); } }));
     };
     c.querySelectorAll('tr.rv-click').forEach(tr => { tr.onclick = () => abrir(tr.dataset.r); });
+    activarHabilitar(c, $('#rv-emsg', c), () => setTimeout(() => M.conVelo(() => revPorEstudiante(c)), 900));
     if (R.respSel && c.querySelector('tr.rv-click[data-r="' + R.respSel + '"]')) abrir(R.respSel);
   }
 
