@@ -139,8 +139,8 @@
       s.defensa ? { m: 'defensa', t: 'Sortea cinco proyectos para la defensa relámpago', nota: 'El sorteo automático llega en la etapa 4. Los comentarios críticos se hacen en voz alta, en la sala.' } : null,
       { m: 'desarrollo', t: 'Revisa quién no ha registrado asistencia y marca a mano los casos especiales', ver: 'lista', btn: 'Lista de asistencia' },
       { m: 'cierre', t: 'Pide la actividad de cierre: autoevaluación por objetivo, con evidencia de su proyecto', ver: 'entregas', btn: 'Ver entregas' },
-      { m: 'cierre', t: 'Recuerda el plazo: hasta las 23:59 de hoy, solo para quienes asistieron' },
-      { m: 'despues', t: 'Mañana, cuando venza el plazo, cierra la sesión', hecho: s.estado === 'cerrada', accion: s.estado !== 'cerrada' ? 'estado:cerrada' : '', btn: 'Marcar como cerrada' }
+      { m: 'cierre', t: 'Recuerda el plazo: quienes asistieron pueden completar mientras la entrega esté abierta' },
+      { m: 'despues', t: 'Cuando venza el plazo que diste, cierra la sesión', nota: 'Mientras la Entrega siga encendida, los estudiantes pueden seguir trabajando. Al cerrar la sesión se apagan la entrega y el control.', hecho: s.estado === 'cerrada', accion: s.estado !== 'cerrada' ? 'estado:cerrada' : '', btn: 'Marcar como cerrada' }
     ].filter(Boolean);
     const titulos = { inicio: 'Inicio', desarrollo: 'Desarrollo', defensa: 'Defensa relámpago', cierre: 'Cierre', despues: 'Después de la clase' };
     const horaDe = k => { const m = r.lista.find(x => x.clave === k); return m && m.horaDesde ? m.horaDesde : k === 'despues' && r.fin != null ? S.aHora(r.fin) : ''; };
@@ -148,7 +148,7 @@
     const ahora = S.aHora(S.ahoraMin());
     const linea = e.fase === 'antes' ? 'La clase empieza a las <b>' + S.aHora(r.inicio) + '</b>, en <b>' + S.duracion(e.faltan) + '</b>.'
       : e.fase === 'en_curso' ? 'Ahora: <b>' + esc(e.actual.titulo) + '</b> · quedan <b>' + S.duracion(e.quedanMomento) + '</b> · término a las <b>' + S.aHora(r.fin) + '</b>.'
-      : e.fase === 'terminada' ? 'La clase terminó. La entrega sigue abierta hasta las <b>23:59</b>.' : 'Esta sesión no tiene hora de inicio. Agrégala en la versión o en la sesión.';
+      : e.fase === 'terminada' ? (s.entrega_abierta ? 'La clase terminó. Los estudiantes pueden seguir trabajando hasta que cierres la <b>entrega</b> o la <b>sesión</b>.' : 'La clase terminó. La entrega está cerrada: los estudiantes solo pueden revisar lo que hicieron.') : 'Esta sesión no tiene hora de inicio. Agrégala en la versión o en la sesión.';
     return '<div class="tarjeta"><div class="cabecera" style="margin:0"><div><span class="lema" style="color:var(--naranja-t)">Clase de hoy</span><h2>Sesión ' + s.numero + ' · ' + esc(s.titulo) + '</h2>' +
       '<p class="sub" style="margin:0">' + esc([M.fechaLarga(s.fecha), r.inicio != null ? S.aHora(r.inicio) + ' a ' + S.aHora(r.fin) : ''].filter(Boolean).join(' · ')) + '</p></div>' + S.chipEstado(s.estado) + '</div>' +
       '<div class="reloj ' + e.fase + '"><span class="hora-actual">' + ahora + '</span><span>' + linea + '</span></div>' +
@@ -333,7 +333,7 @@
     const doce = r.sesiones.length === 12;
     p.innerHTML = (doce ? '<div class="plan-base"><div><b>Planificación base del curso</b><p class="sub" style="margin:0">Carga las actividades de las doce sesiones con su consigna, minutos, criterio, explicación y ejemplo resuelto de Los Aromos. No toca las sesiones que ya tienen actividades. Cada sesión trae además su demostración del caso. Si cargaste las tareas o generaste las sesiones antes de que existieran los ejemplos y las demostraciones, usa «Completar guías y demostraciones»: solo llena lo que está vacío. También puedes actualizar títulos y objetivos sin perder fechas ni materiales.</p></div>' +
         '<div class="acciones"><button class="btn p peq" type="button" id="s-tareas-base">Cargar tareas base</button><button class="btn s peq" type="button" id="s-guias-base">Completar guías y demostraciones</button><button class="btn s peq" type="button" id="s-plan-base">Actualizar títulos y objetivos</button></div></div>' : '') +
-      '<div class="msg info" style="margin-top:16px">Oculta: el estudiante no la ve. Visible: ve objetivos y ruta, sin trabajar. Abierta: puede trabajar si registró asistencia. Cerrada: solo lectura. Los materiales, el control y la entrega se abren por separado. El observador ve todo como visible.</div><div id="s-msg"></div>' +
+      '<div class="msg info" style="margin-top:16px">Oculta: el estudiante no la ve. Visible: ve objetivos y ruta, sin trabajar. Abierta: puede trabajar si registró asistencia. Cerrada: solo lectura. Los materiales, el control y la entrega se abren por separado. Después de la clase, el estudiante sigue trabajando mientras la Entrega esté encendida: el plazo termina cuando la apagas o cierras la sesión. El observador ve todo como visible.</div><div id="s-msg"></div>' +
       Object.keys(semanas).sort((a, b) => a - b).map(w => '<div class="semana-cab"><h3 class="semana-t" style="margin:0">Semana ' + w + '</h3><div class="acciones">' +
         ['oculta:Ocultar', 'visible:Hacer visible', 'abierta:Abrir', 'cerrada:Cerrar'].map(x => { const [e, t] = x.split(':'); return '<button class="btn s peq" type="button" data-semana="' + w + '" data-estado="' + e + '">' + t + ' semana</button>'; }).join('') + '</div></div>' +
         '<div class="tabla"><table><thead><tr><th>Nº</th><th>Sesión</th><th>Estado</th><th>Habilitado</th><th></th></tr></thead><tbody>' + semanas[w].map(filaSesion).join('') + '</tbody></table></div>').join('');

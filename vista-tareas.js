@@ -204,7 +204,7 @@
     let cab = '';
     if (!obs) {
       if (p.asistencia && ['presente', 'atrasado', 'justificado'].indexOf(p.asistencia.estado) >= 0)
-        cab = '<div class="asis-ok"><span class="chip ok">Asistencia: ' + esc(p.asistencia.estado) + (p.asistencia.hora ? ' · ' + esc(p.asistencia.hora) : '') + '</span><small>Plazo para completar: hoy hasta las 23:59.</small></div>';
+        cab = '<div class="asis-ok"><span class="chip ok">Asistencia: ' + esc(p.asistencia.estado) + (p.asistencia.hora ? ' · ' + esc(p.asistencia.hora) : '') + '</span><small>Plazo para completar: mientras la entrega esté abierta.</small></div>';
       else if (p.registrar)
         cab = '<form class="asis-form" id="asis-form" novalidate><div><b>Registra tu asistencia</b><p class="sub" style="margin:0">Escribe el código de 4 dígitos que el docente proyecta en la sala. Cambia cada minuto.</p>' +
           '<details class="guia-mini"><summary>¿Cómo funciona?</summary><p>Ejemplo: en la pantalla aparece <b>4821</b>. Lo escribes aquí y presionas Registrar. Si el número cambia mientras escribes, no importa: el código anterior sigue sirviendo un minuto más. Al registrarte se despliegan las actividades de la sesión. Si llegas después de la tolerancia quedas como atrasado, pero puedes trabajar igual.</p></details></div>' +
@@ -251,7 +251,7 @@
         sucio = false;
         guard.textContent = enviar ? 'Enviando…' : 'Guardando…';
         guardando = M.api('guardarRespuesta', { tarea_id: t.id, contenido: T.leer(t, ed), enviar: !!enviar })
-          .then(r => { resp[t.id] = r; est.innerHTML = chipEstado(r); guard.textContent = 'Guardado ' + (r.actualizado || '').slice(11, 16); if (!sucio) pendientes.delete(t.id); if (enviar) M.msg(msg, 'Enviada. Puedes seguir mejorándola hasta las 23:59 y volver a enviarla.', 'ok'); else if (msg.querySelector('.mal')) M.msg(msg, ''); const b = tj.querySelector('[data-enviar]'); if (b && r.estado === 'enviada') b.textContent = 'Volver a enviar'; })
+          .then(r => { resp[t.id] = r; est.innerHTML = chipEstado(r); guard.textContent = 'Guardado ' + (r.actualizado || '').slice(11, 16); if (!sucio) pendientes.delete(t.id); if (enviar) M.msg(msg, 'Enviada. Puedes seguir mejorándola y volver a enviarla mientras la entrega esté abierta.', 'ok'); else if (msg.querySelector('.mal')) M.msg(msg, ''); const b = tj.querySelector('[data-enviar]'); if (b && r.estado === 'enviada') b.textContent = 'Volver a enviar'; })
           .catch(e => { guard.textContent = 'Sin guardar'; M.msg(msg, e.message, 'mal'); if (enviar) throw e; })
           .finally(() => { guardando = null; });
         return guardando;
@@ -269,7 +269,7 @@
       (t.consigna ? '<div class="consigna">' + esc(t.consigna) + '</div>' : '') +
       (t.criterio ? '<p class="criterio"><b>Cómo se revisa:</b> ' + esc(t.criterio) + '</p>' : '') +
       ejemploHTML(t) +
-      (COMO[t.tipo] && !dis ? '<p class="como"><b>Cómo responder aquí:</b> ' + esc(COMO[t.tipo]) + ' Se guarda solo mientras escribes' + (puedeEnviar ? '; cuando termines, presiona Enviar. Puedes mejorarla y volver a enviarla hasta las 23:59.' : '.') + '</p>' : '') +
+      (COMO[t.tipo] && !dis ? '<p class="como"><b>Cómo responder aquí:</b> ' + esc(COMO[t.tipo]) + ' Se guarda solo mientras escribes' + (puedeEnviar ? '; cuando termines, presiona Enviar. Puedes mejorarla y volver a enviarla mientras la entrega esté abierta.' : '.') + '</p>' : '') +
       '<div class="editor">' + T.editorHTML(t, r ? r.contenido : {}, dis) + '</div>' +
       (dis ? '' : '<footer><small data-guardado>' + (r ? 'Guardado ' + esc((r.actualizado || '').slice(11, 16)) : 'Se guarda solo mientras escribes') + '</small>' +
         (puedeEnviar ? '<button class="btn p" type="button" data-enviar>' + (r && r.estado === 'enviada' ? 'Volver a enviar' : 'Enviar') + '</button>' : '') + '</footer><div data-msg></div>') +

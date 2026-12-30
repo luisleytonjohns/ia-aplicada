@@ -75,7 +75,7 @@
     let txt = '';
     if (e.fase === 'antes') txt = 'La sesión empieza a las <b>' + aHora(e.r.inicio) + '</b>, en <b>' + S.duracion(e.faltan) + '</b>.';
     else if (e.fase === 'en_curso') txt = 'Ahora: <b>' + esc(e.actual.titulo) + '</b> · quedan <b>' + S.duracion(e.quedanMomento) + '</b> de este momento · la sesión termina a las <b>' + aHora(e.r.fin) + '</b>.';
-    else if (e.fase === 'terminada') txt = 'La sesión terminó. Tienes plazo hasta las <b>23:59</b> para completar el trabajo.';
+    else if (e.fase === 'terminada') txt = 'La sesión terminó. Puedes completar el trabajo mientras la <b>entrega siga abierta</b>.';
     else return '';
     return '<div class="reloj ' + e.fase + '"><span class="hora-actual">' + hora + '</span><span>' + txt + '</span></div>';
   };
@@ -192,7 +192,7 @@
         (m.texto ? '<p>' + esc(m.texto) + '</p>' : '') +
         (m.detalle && m.detalle.length ? '<details><summary>Ver el detalle</summary><ul>' + m.detalle.map(d => '<li><b>' + esc(d.titulo) + ':</b> ' + esc(d.texto) + '</li>').join('') + '</ul></details>' : '') +
         '</div></li>').join('') + '</ol>' +
-      '<p class="sub" style="font-size:.82rem">Los horarios son aproximados. Plazo para completar el trabajo: hasta las 23:59 del día de la clase, si registraste asistencia.</p></div>' +
+      '<p class="sub" style="font-size:.82rem">Los horarios son aproximados. Plazo para completar el trabajo: mientras la entrega esté abierta, si registraste asistencia. El docente avisa cuándo la cierra.</p></div>' +
       '<div class="tarjeta"><h2>Materiales</h2>' + (s.materiales && s.materiales.length ? '<div class="materiales">' + s.materiales.map(S.material).join('') + '</div>' :
         '<p class="sub">' + (s.materiales_visibles === false ? 'Los materiales de esta sesión aún no están disponibles.' : 'Esta sesión no tiene materiales cargados.') + '</p>') + '</div>' +
       S.demo(s.demo) +
