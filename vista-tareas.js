@@ -228,7 +228,7 @@
       return;
     }
     cont.innerHTML = '<h2>Actividades de la sesión</h2>' + cab + aviso +
-      (tareas.length ? tareas.map((t, i) => tarjeta(t, i, resp[t.id], !p.editar, p.enviar)).join('') : '<p class="sub">Las actividades aparecerán aquí.</p>');
+      (tareas.length ? tareas.map((t, i) => tarjeta(t, i, resp[t.id], !p.editar, p.enviar, (s.revisiones || {})[t.id])).join('') : '<p class="sub">Las actividades aparecerán aquí.</p>');
     T.activarEjemplos(cont, tareas);
 
     const fa = $('#asis-form', cont);
@@ -262,19 +262,49 @@
     });
   };
 
-  function tarjeta(t, i, r, dis, puedeEnviar) {
+  function tarjeta(t, i, r, dis, puedeEnviar, rev) {
     return '<article class="tarea" data-tarea="' + esc(t.id) + '"><header><div><span class="lema">' + (t.tipo === 'cierre' ? 'Cierre' : 'Tarea ' + (i + 1)) + ' · ' + esc(TIPOS[t.tipo] || t.tipo) + (t.minutos ? ' · unos ' + t.minutos + ' min' : '') + '</span>' +
       '<h3>' + esc(t.titulo) + '</h3></div><span data-estado>' + chipEstado(r) + '</span></header>' +
       (t.explicacion ? '<div class="explica"><span class="etq">Qué es y para qué sirve</span><p>' + esc(t.explicacion) + '</p></div>' : '') +
       (t.consigna ? '<div class="consigna">' + esc(t.consigna) + '</div>' : '') +
       (t.criterio ? '<p class="criterio"><b>Cómo se revisa:</b> ' + esc(t.criterio) + '</p>' : '') +
+      T.rubricaHTML(t.rubrica) +
       ejemploHTML(t) +
       (COMO[t.tipo] && !dis ? '<p class="como"><b>Cómo responder aquí:</b> ' + esc(COMO[t.tipo]) + ' Se guarda solo mientras escribes' + (puedeEnviar ? '; cuando termines, presiona Enviar. Puedes mejorarla y volver a enviarla mientras la entrega esté abierta.' : '.') + '</p>' : '') +
       '<div class="editor">' + T.editorHTML(t, r ? r.contenido : {}, dis) + '</div>' +
       (dis ? '' : '<footer><small data-guardado>' + (r ? 'Guardado ' + esc((r.actualizado || '').slice(11, 16)) : 'Se guarda solo mientras escribes') + '</small>' +
         (puedeEnviar ? '<button class="btn p" type="button" data-enviar>' + (r && r.estado === 'enviada' ? 'Volver a enviar' : 'Enviar') + '</button>' : '') + '</footer><div data-msg></div>') +
+      (rev ? T.retroHTML(rev, t.rubrica) : '') +
       '</article>';
   }
+
+  /* ---------- Rúbrica visible y retroalimentación publicada ---------- */
+  const NOTA = n => n === null || n === undefined || n === '' ? '' : Number(n).toFixed(1).replace('.', ',');
+  T.nota = NOTA;
+  /** Cómo se evalúa: los criterios de la rúbrica con lo que se espera en cada nivel. */
+  T.rubricaHTML = function (rub) {
+    if (!rub || rub.tipo === 'sin_nota' || !rub.criterios || !rub.criterios.length) return '';
+    const max = rub.maximo || 5 * rub.criterios.length, min4 = Math.ceil(max * 0.6);
+    const expl = rub.tipo === 'general'
+      ? 'Cada criterio se marca del 1 al 5, mirando el criterio propio de esta tarea («Cómo se revisa»). Entra al promedio de los entregables de sesión.'
+      : 'Cada criterio se marca del 1 al 5. Con ' + min4 + ' de ' + max + ' puntos obtienes un 4,0; con ' + max + ', un 7,0.';
+    return '<details class="rubrica-est"><summary>Cómo se evalúa · ' + esc(rub.titulo) + '</summary><div class="rb-cuerpo"><p class="sub">' + esc(expl) + '</p>' +
+      (rub.considera ? '<p class="sub">' + esc(rub.considera) + '</p>' : '') +
+      rub.criterios.map(c => '<details class="rb-crit"><summary>' + esc(c.nombre) + '</summary><div class="rb-niveles">' +
+        c.niveles.map((d, k) => '<div class="rb-n n' + (k + 1) + '"><b>' + (k + 1) + ' · ' + esc((rub.niveles || [])[k] || '') + '</b><span>' + esc(d) + '</span></div>').join('') + '</div></details>').join('') +
+      '</div></details>';
+  };
+  /** Recuadro con la retroalimentación publicada por el docente. */
+  T.retroHTML = function (rev, rub) {
+    if (!rev) return '';
+    const general = !rub || rub.tipo === 'general';
+    const col = n => n >= 4 ? 'ok' : n === 3 ? 'aviso' : 'mal';
+    return '<section class="retro" aria-label="Retroalimentación del docente"><header><b>Retroalimentación del docente</b><span>' + (rev.publicada ? 'Publicada el ' + esc(M.fechaCorta ? M.fechaCorta(rev.publicada.slice(0, 10)) : rev.publicada.slice(0, 10)) : '') + '</span></header>' +
+      '<div class="retro-cuerpo"><div class="retro-nota">' + (general ? '<small>Puntaje</small><b>' + rev.puntaje + '<i> / ' + rev.maximo + '</i></b><small>Entra al promedio de entregables</small>'
+        : '<small>Nota</small><b>' + NOTA(rev.nota) + '</b><small>' + rev.puntaje + ' de ' + rev.maximo + ' puntos</small>') + '</div>' +
+      '<div class="retro-det"><ul>' + (rev.criterios || []).map(c => '<li><span>' + esc(c.nombre) + '</span><b class="' + col(c.nivel) + '">' + c.nivel + ' · ' + esc(c.etiqueta) + '</b></li>').join('') + '</ul>' +
+      (rev.comentario ? '<p class="retro-com">' + esc(rev.comentario) + '</p>' : '') + '</div></div></section>';
+  };
 
   /* ---------- Ejemplo resuelto: mismo editor, en modo lectura ---------- */
   // Se dibuja con un id distinto para que sus opciones no se mezclen con las del editor real.

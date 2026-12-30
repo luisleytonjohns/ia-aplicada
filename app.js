@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const CFG = window.METIS_CONFIG || {};
-  const VERSION_INTERFAZ = '0.10.1';
+  const VERSION_INTERFAZ = '0.11.0';
 
   // Acciones que esta interfaz usa. Se comparan con las del servicio para detectar desajustes.
   const CONTRATO = ['ping', 'loginGoogle', 'loginClave', 'infoRegistro', 'registrarConGoogle', 'registrarConClave',
@@ -11,7 +11,8 @@
     'actualizarPersona', 'reenviarAcceso', 'cambiarEstadoInscripcion', 'cargaMasiva', 'verFoto',
     'misSesiones', 'verSesion', 'listarSesiones', 'generarSesiones', 'verSesionDocente', 'guardarSesion', 'cambiarEstadoSesiones', 'cambiarAperturaSesion',
     'registrarAsistencia', 'guardarRespuesta', 'subirArchivo', 'guardarTareas', 'codigoAsistencia', 'listarAsistencia', 'marcarAsistencia', 'entregasSesion', 'verRespuesta',
-    'cargarTareasBase', 'actualizarPlanBase', 'completarGuiasBase', 'cambiarAccesoInscripcion', 'miAvance', 'cambiarRolInscripcion'];
+    'cargarTareasBase', 'actualizarPlanBase', 'completarGuiasBase', 'cambiarAccesoInscripcion', 'miAvance', 'cambiarRolInscripcion',
+    'listarRevisionActividad', 'listarRevisionEstudiante', 'verRevision', 'guardarRevision', 'contadorRevision', 'miPortafolio', 'descargarPortafolio'];
 
   const M = window.M = { estado: { token: null, sesion: null, versionId: null }, CONTRATO: CONTRATO, ESPERA_MAX_MS: 40000 };
   const app = () => document.getElementById('app');
@@ -73,6 +74,14 @@
   };
 
   M.fecha = s => s ? String(s).slice(0, 16).replace('T', ' ') : '';
+  /** Descarga un archivo que el servicio entrega en base64. */
+  M.descargarBase64 = function (nombre, b64, tipo) {
+    const bin = atob(b64), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([bytes], { type: tipo || 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }));
+    const a = document.createElement('a'); a.href = url; a.download = nombre; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1500);
+  };
 
   /* ---------- Marca ---------- */
   M.simbolo = function (tam, claro) {
@@ -477,6 +486,7 @@
     hoy: '<path d="M4 11l8-7 8 7v9a1 1 0 01-1 1h-5v-6h-4v6H5a1 1 0 01-1-1z"/>',
     versiones: '<path d="M3 5.5c3-1.5 6-1.5 9 .5 3-2 6-2 9-.5V19c-3-1.5-6-1.5-9 .5-3-2-6-2-9-.5zM12 6v13.5"/>',
     sesiones: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M11 14l2 1.5-2 1.5z"/>',
+    revision: '<path d="M4 20h4l10.5-10.5a2.1 2.1 0 00-3-3L5 17v3zM13.5 7.5l3 3"/>',
     registro: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM8.5 11h7M8.5 15h7"/>',
     personas: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5.5a3 3 0 010 5.8M18 14.5c1.9.7 3 2.6 3 5.5"/>'
   };
@@ -485,7 +495,7 @@
     const inicial = esc((u.primer_nombre || u.nombre || 'D').charAt(0).toUpperCase());
     app().innerHTML = '<div class="doc">' +
       '<aside class="doc-lado" id="doc-lado"><a class="marca" href="#d/hoy">' + M.simbolo(40, true) + '<span class="word">METIS</span></a>' +
-      '<nav class="doc-menu" id="d-tabs">' + item('hoy', 'Inicio') + item('versiones', 'Cursos') + item('sesiones', 'Sesiones') + item('registro', 'Registros') + item('personas', 'Personas') + '</nav>' +
+      '<nav class="doc-menu" id="d-tabs">' + item('hoy', 'Inicio') + item('versiones', 'Cursos') + item('sesiones', 'Sesiones') + item('revision', 'Revisión') + item('registro', 'Registros') + item('personas', 'Personas') + '</nav>' +
       '<div class="doc-arte" aria-hidden="true"><i class="t1"></i><i class="t2"></i><i class="t3"></i><i class="t4"></i></div>' +
       '<p class="doc-lema">Analiza · Verifica ·<br>Decide · Construye</p></aside>' +
       '<div class="doc-velo" id="doc-velo"></div>' +

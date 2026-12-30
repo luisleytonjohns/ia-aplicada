@@ -4,7 +4,7 @@
   const M = window.M, esc = M.esc, $ = M.$;
   const D = window.Docente = { versiones: [], versionId: null, pestana: 'hoy', personas: [] };
 
-  const PESTANAS = [['hoy', 'Inicio'], ['versiones', 'Cursos'], ['sesiones', 'Sesiones'], ['registro', 'Registros'], ['personas', 'Personas']];
+  const PESTANAS = [['hoy', 'Inicio'], ['versiones', 'Cursos'], ['sesiones', 'Sesiones'], ['revision', 'Revisión'], ['registro', 'Registros'], ['personas', 'Personas']];
 
   /** Punto de entrada desde el enrutador (#d/pestaña). Monta el ambiente la primera vez y luego solo cambia de pestaña. */
   D.ir = async function (c, tab) {
@@ -24,6 +24,7 @@
     revisarContrato();
     await cargarVersiones();
     pintarResumen();
+    actualizarContador();
   }
 
   async function revisarContrato() {
@@ -46,7 +47,7 @@
     if (!D.versiones.length) { el.innerHTML = ''; return; }
     el.innerHTML = '<label class="doc-version"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2.5 9 2.5 12 0v-5"/></svg><span class="sr">Curso</span><select id="d-version">' +
       D.versiones.map(v => '<option value="' + esc(v.id) + '"' + (v.id === D.versionId ? ' selected' : '') + '>' + esc(nombreVersion(v)) + '</option>').join('') + '</select></label>';
-    $('#d-version').addEventListener('change', e => { D.versionId = e.target.value; recordar(); pintarResumen(); irA(D.pestana); });
+    $('#d-version').addEventListener('change', e => { D.versionId = e.target.value; D.rev = null; recordar(); pintarResumen(); actualizarContador(); irA(D.pestana); });
   }
 
   /** Tres tarjetas de resumen: cursos activos, próxima sesión y estudiantes del curso elegido. */
@@ -85,10 +86,10 @@
     if (!PESTANAS.some(t => t[0] === tab)) tab = 'hoy';
     D.pestana = tab; recordar();
     document.querySelectorAll('#d-tabs [data-tab]').forEach(b => b.classList.toggle('activo', b.dataset.tab === tab));
-    const tit = $('#d-titulo'); if (tit) tit.textContent = { hoy: 'Clase de hoy', versiones: 'Cursos', sesiones: 'Sesiones', registro: 'Links de registro', personas: 'Personas' }[tab];
+    const tit = $('#d-titulo'); if (tit) tit.textContent = { hoy: 'Clase de hoy', versiones: 'Cursos', sesiones: 'Sesiones', revision: 'Revisión', registro: 'Links de registro', personas: 'Personas' }[tab];
     const p = $('#d-panel');
     if (tab !== 'versiones' && !D.versionId) { p.innerHTML = '<div class="tarjeta" style="margin-top:16px"><h2 style="font-size:1.1rem">Primero crea una versión del curso</h2><p style="margin:0">Las sesiones, los links de registro y las personas pertenecen a una versión.</p><div><a class="btn p" href="#d/versiones">Ir a versiones</a></div></div>'; return; }
-    return Promise.resolve(({ hoy: panelHoy, versiones: panelVersiones, sesiones: panelSesiones, registro: panelRegistro, personas: panelPersonas })[tab](p));
+    return Promise.resolve(({ hoy: panelHoy, versiones: panelVersiones, sesiones: panelSesiones, revision: panelRevision, registro: panelRegistro, personas: panelPersonas })[tab](p));
   }
 
   /* ---------- Clase de hoy: horario, reloj y alertas de lo que corresponde hacer ---------- */
@@ -253,6 +254,164 @@
       '<p class="sub" style="font-size:.82rem">' + d.tareas.map((t, i) => (t.tipo === 'cierre' ? 'Cierre' : 'T' + (i + 1)) + ': ' + esc(t.titulo)).join(' · ') + '</p>');
     m.el.querySelector('.modal').classList.add('ancho');
     m.el.querySelectorAll('[data-r]').forEach(b => { b.onclick = () => M.conVelo(() => window.Tareas.verRespuesta(b.dataset.r)); });
+  }
+
+  /* ---------- Revisión: por actividad o por estudiante, con rúbrica, retroalimentación y nota ---------- */
+  const EST_REV = { sin_revisar: ['Sin revisar', 'aviso'], reenviada: ['Reenviada', 'aviso'], revisada: ['Guardada sin publicar', 'info'], publicada: ['Publicada', 'ok'], sin_entregar: ['Sin entregar', 'gris'], sin_nota: ['Sin nota', 'gris'] };
+  const ORDEN_REV = ['sin_revisar', 'reenviada', 'revisada', 'publicada', 'sin_entregar'];
+  const chipRev = (e, borrador) => borrador && e === 'sin_entregar' ? '<span class="chip gris">Borrador</span>' : '<span class="chip ' + (EST_REV[e] || EST_REV.sin_entregar)[1] + '">' + (EST_REV[e] || EST_REV.sin_entregar)[0] + '</span>';
+  const notaTxt = n => n === null || n === undefined ? '' : Number(n).toFixed(1).replace('.', ',');
+  const notaDe = (pts, max, exig) => { if (!max) return null; const e = (exig || 60) / 100, p = Math.max(0, Math.min(1, pts / max)); return Math.round((p < e ? 1 + 3 * p / e : 4 + 3 * (p - e) / (1 - e)) * 10) / 10; };
+  const iniciales = n => String(n || '').split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
+
+  async function actualizarContador() {
+    const a = document.querySelector('#d-tabs [data-tab="revision"]'); if (!a || !D.versionId) return;
+    try {
+      const r = await M.api('contadorRevision', { version_id: D.versionId });
+      let b = a.querySelector('.cont-rev');
+      if (!b) { b = document.createElement('span'); b.className = 'cont-rev'; a.appendChild(b); }
+      b.textContent = r.pendientes; b.hidden = !r.pendientes; b.title = r.pendientes + ' entregas por revisar';
+    } catch (e) { /* el contador es opcional */ }
+  }
+
+  async function panelRevision(p) {
+    D.rev = D.rev || { modo: 'actividad', filtro: 'pendientes' };
+    const R = D.rev;
+    p.innerHTML = '<div class="rv-modo" role="tablist" aria-label="Modo de revisión"><button type="button" role="tab" data-modo="actividad" aria-selected="' + (R.modo === 'actividad') + '">Por actividad</button><button type="button" role="tab" data-modo="estudiante" aria-selected="' + (R.modo === 'estudiante') + '">Por estudiante</button></div><div id="rv-msg"></div><div id="rv-cuerpo"><div class="vacio">Cargando…</div></div>';
+    p.querySelectorAll('[data-modo]').forEach(b => { b.onclick = () => { R.modo = b.dataset.modo; M.conVelo(() => panelRevision(p)); }; });
+    try { await (R.modo === 'actividad' ? revPorActividad($('#rv-cuerpo')) : revPorEstudiante($('#rv-cuerpo'))); }
+    catch (e) { M.msg('#rv-msg', e.message, 'mal'); }
+  }
+
+  async function revPorActividad(c) {
+    const R = D.rev;
+    const ls = await M.api('listarSesiones', { version_id: D.versionId });
+    const hoy = window.Sesiones.hoy();
+    const ses = ls.sesiones.filter(s => s.estado === 'abierta' || s.estado === 'cerrada' || (s.fecha && s.fecha <= hoy));
+    if (!ses.length) { c.innerHTML = '<div class="tarjeta vacio">Aún no hay sesiones abiertas. Cuando los estudiantes envíen actividades, las revisarás aquí.</div>'; return; }
+    if (!ses.some(s => s.id === R.sesionId)) R.sesionId = (ses.filter(s => s.fecha && s.fecha <= hoy).pop() || ses[0]).id;
+    const d = await M.api('listarRevisionActividad', { sesion_id: R.sesionId, tarea_id: R.tareaId || '' });
+    R.tareaId = d.tarea.id;
+    const est = d.estudiantes.slice();
+    if (R.filtro === 'pendientes') est.sort((a, b) => ORDEN_REV.indexOf(a.estado) - ORDEN_REV.indexOf(b.estado));
+    else if (R.filtro === 'sin_revisar') est.splice(0, est.length, ...est.filter(x => ['sin_revisar', 'reenviada', 'revisada'].indexOf(x.estado) >= 0));
+    const revisables = est.filter(x => x.respuesta_id && !x.borrador);
+    if (!est.some(x => x.id === R.usuarioSel)) R.usuarioSel = (revisables[0] || est[0] || {}).id;
+    const r = d.resumen, sinNota = d.tarea.rubrica.tipo === 'sin_nota';
+    const etqRub = t => t.rubrica === 'sin_nota' ? ' · sin nota' : t.rubrica === 'general' ? '' : ' · rúbrica';
+    c.innerHTML = '<div class="rv-filtros"><label>Sesión<select id="rv-ses">' + ses.map(s => '<option value="' + esc(s.id) + '"' + (s.id === R.sesionId ? ' selected' : '') + '>Sesión ' + s.numero + ' · ' + esc(s.titulo) + '</option>').join('') + '</select></label>' +
+      '<label>Actividad<select id="rv-tar">' + d.tareas.map(t => '<option value="' + esc(t.id) + '"' + (t.id === R.tareaId ? ' selected' : '') + '>' + esc(t.titulo) + etqRub(t) + '</option>').join('') + '</select></label>' +
+      '<label class="rv-f-corto">Mostrar<select id="rv-fil"><option value="pendientes"' + (R.filtro === 'pendientes' ? ' selected' : '') + '>Sin revisar primero</option><option value="sin_revisar"' + (R.filtro === 'sin_revisar' ? ' selected' : '') + '>Solo por revisar</option><option value="todos"' + (R.filtro === 'todos' ? ' selected' : '') + '>Todos, por apellido</option></select></label>' +
+      '<div class="rv-avance"><span><b>' + (r.publicada) + ' de ' + (r.total - r.sin_entregar) + '</b> publicadas · ' + (r.sin_revisar + r.reenviada) + ' sin revisar · ' + r.revisada + ' guardadas · ' + r.sin_entregar + ' sin entregar</span>' +
+      '<span class="rv-barra"><i style="flex:' + r.publicada + ';background:var(--turquesa)"></i><i style="flex:' + r.revisada + ';background:var(--cobalto)"></i><i style="flex:' + (r.sin_revisar + r.reenviada) + ';background:var(--naranja)"></i><i style="flex:' + r.sin_entregar + ';background:var(--borde)"></i></span></div></div>' +
+      '<div class="rv-grid"><section class="rv-lista" aria-label="Estudiantes"><div class="rv-lista-cab">' + d.estudiantes.length + ' estudiantes</div>' +
+      (est.length ? est.map(x => '<button type="button" class="rv-al' + (x.id === R.usuarioSel ? ' activo' : '') + '" data-u="' + esc(x.id) + '">' + (x.foto_mini ? '<img src="' + esc(x.foto_mini) + '" alt="">' : '<span class="rv-ini">' + esc(iniciales(x.nombre)) + '</span>') +
+        '<span class="rv-nom">' + esc(x.nombre) + (x.nota !== null && !sinNota && d.tarea.rubrica.tipo !== 'general' ? '<small>Nota ' + notaTxt(x.nota) + '</small>' : '') + '</span>' + (sinNota && x.estado !== 'sin_entregar' ? chipRev('sin_nota') : chipRev(x.estado, x.borrador)) + '</button>').join('') : '<div class="vacio">Nadie por revisar en esta actividad.</div>') +
+      '</section><section class="rv-panel" id="rv-panel"></section></div>';
+    $('#rv-ses', c).onchange = e => { R.sesionId = e.target.value; R.tareaId = ''; R.usuarioSel = ''; M.conVelo(() => revPorActividad(c)); };
+    $('#rv-tar', c).onchange = e => { R.tareaId = e.target.value; R.usuarioSel = ''; M.conVelo(() => revPorActividad(c)); };
+    $('#rv-fil', c).onchange = e => { R.filtro = e.target.value; M.conVelo(() => revPorActividad(c)); };
+    const abrir = id => {
+      R.usuarioSel = id;
+      c.querySelectorAll('.rv-al').forEach(b => b.classList.toggle('activo', b.dataset.u === id));
+      const x = est.find(y => y.id === id), panel = $('#rv-panel', c);
+      if (!x) { panel.innerHTML = ''; return; }
+      if (!x.respuesta_id || x.borrador) { panel.innerHTML = '<h2>' + esc(x.nombre) + '</h2><p class="sub">' + (x.borrador ? 'Tiene un borrador guardado, pero aún no lo envía.' : 'Aún no entrega esta actividad.') + (x.asistencia ? '' : ' No registró asistencia en esta sesión.') + '</p>'; return; }
+      const i = revisables.findIndex(y => y.id === id);
+      M.conVelo(() => revisor(panel, x.respuesta_id, {
+        anterior: i > 0 ? () => abrir(revisables[i - 1].id) : null,
+        siguiente: i >= 0 && i < revisables.length - 1 ? () => abrir(revisables[i + 1].id) : null,
+        alGuardar: (estado, nota) => {
+          x.estado = estado; x.nota = nota;
+          const b = c.querySelector('.rv-al[data-u="' + id + '"]'); if (b) { const ch = b.querySelector('.chip'); if (ch) ch.outerHTML = chipRev(estado); }
+          actualizarContador();
+        }
+      }));
+    };
+    c.querySelectorAll('.rv-al').forEach(b => { b.onclick = () => abrir(b.dataset.u); });
+    if (R.usuarioSel) abrir(R.usuarioSel);
+  }
+
+  /** Panel de revisión de una respuesta: la respuesta, la rúbrica con la nota calculada y la retroalimentación. */
+  async function revisor(panel, respuestaId, op) {
+    const d = await M.api('verRevision', { respuesta_id: respuestaId });
+    const rub = d.rubrica, n = rub.criterios.length;
+    const niveles = d.revision ? rub.criterios.map((_, i) => Number(d.revision.niveles[i]) || null) : rub.criterios.map(() => null);
+    const general = rub.tipo === 'general', sinNota = rub.tipo === 'sin_nota';
+    const momento = d.respuesta.momento === 'despues' ? 'Enviada después de clase' : 'Enviada en clase';
+    const max = rub.maximo, min4 = Math.ceil(max * (d.exigencia || 60) / 100);
+    panel.innerHTML = '<div class="rv-cab"><div><h2>' + esc(d.estudiante.nombre) + ' · ' + esc(d.tarea.titulo) + '</h2><p class="sub">' + momento + ' · ' + esc(M.fecha(d.respuesta.enviada)) +
+      ' · Asistencia: ' + esc(d.asistencia ? d.asistencia.estado : 'sin registro') + ' · ' + chipRev(d.estado_revision) + '</p></div>' +
+      (op.anterior || op.siguiente ? '<div class="acciones"><button class="btn s peq" type="button" data-nav="ant"' + (op.anterior ? '' : ' disabled') + '>← Anterior</button><button class="btn s peq" type="button" data-nav="sig"' + (op.siguiente ? '' : ' disabled') + '>Siguiente →</button></div>' : '') + '</div>' +
+      '<details class="rv-resp" open><summary>Respuesta</summary>' + (d.respuesta.archivo_url ? '<div><a class="btn s peq" href="' + esc(d.respuesta.archivo_url) + '" target="_blank" rel="noopener">Abrir el archivo en Drive</a></div>' : '') +
+      (d.tarea.tipo === 'enlace' && d.respuesta.contenido.url ? '<div><a class="btn s peq" href="' + esc(d.respuesta.contenido.url) + '" target="_blank" rel="noopener">Abrir el enlace</a></div>' : '') +
+      '<div class="editor" id="rv-ed">' + window.Tareas.editorHTML(d.tarea, d.respuesta.contenido, true) + '</div></details>' +
+      (d.tarea.criterio ? '<p class="criterio"><b>Cómo se revisa:</b> ' + esc(d.tarea.criterio) + '</p>' : '') +
+      (sinNota ? '<div class="msg info">Esta actividad no lleva nota: basta con revisar que esté entregada.</div>' :
+        '<div class="rv-rub"><h3>' + esc(rub.titulo) + '</h3>' + (rub.considera ? '<p class="sub">' + esc(rub.considera) + '</p>' : '') + '<div id="rv-tabla"></div>' +
+        '<div class="rv-total" id="rv-total"></div></div>' +
+        '<label class="campo"><span class="etq">Retroalimentación para ' + esc(d.estudiante.nombre.split(' ')[0]) + '</span><textarea id="rv-com" rows="4" style="font:14px/1.5 var(--sans);min-height:96px">' + esc(d.revision ? d.revision.comentario : '') + '</textarea>' +
+        '<span class="ayuda">El estudiante no la ve hasta que publicas. Si vuelves a guardar sin publicar, queda oculta hasta la próxima publicación.</span></label><div id="rv-gmsg"></div>' +
+        '<div class="rv-acc"><span class="sub">Al publicar, ' + esc(d.estudiante.nombre.split(' ')[0]) + ' ve los niveles, el puntaje' + (general ? '' : ', la nota') + ' y tu comentario en la tarea y en su portafolio.</span><div class="acciones">' +
+        '<button class="btn s" type="button" id="rv-guardar">Guardar sin publicar</button><button class="btn p" type="button" id="rv-publicar">' + (op.siguiente ? 'Publicar y pasar al siguiente' : 'Publicar') + '</button></div></div>');
+    window.Tareas.activarLectura(d.tarea, $('#rv-ed', panel));
+    const nav = panel.querySelector('[data-nav="ant"]'), sig = panel.querySelector('[data-nav="sig"]');
+    if (nav && op.anterior) nav.onclick = op.anterior;
+    if (sig && op.siguiente) sig.onclick = op.siguiente;
+    if (sinNota) return;
+    const pintar = () => {
+      $('#rv-tabla', panel).innerHTML = '<div class="tabla"><table class="rv-t"><thead><tr><th>Criterio</th>' + rub.niveles.map((nv, k) => '<th>' + (k + 1) + '<br><small>' + esc(nv) + '</small></th>').join('') + '</tr></thead><tbody>' +
+        rub.criterios.map((c, i) => '<tr><td><b>' + esc(c.nombre) + '</b>' + (niveles[i] ? '<small>' + esc(c.niveles[niveles[i] - 1]) + '</small>' : '') + '</td>' +
+          [1, 2, 3, 4, 5].map(k => '<td><button type="button" class="rv-n' + (niveles[i] === k ? ' on' : '') + '" data-i="' + i + '" data-k="' + k + '" aria-pressed="' + (niveles[i] === k) + '" title="' + esc(c.niveles[k - 1]) + '" aria-label="' + esc(c.nombre + ': ' + k + ', ' + rub.niveles[k - 1]) + '">' + k + '</button></td>').join('') + '</tr>').join('') + '</tbody></table></div>';
+      const pts = niveles.reduce((a, x) => a + (x || 0), 0), completo = niveles.every(x => x);
+      const nota = completo ? notaDe(pts, max, d.exigencia) : null;
+      $('#rv-total', panel).innerHTML = '<span>Puntaje <b>' + pts + ' / ' + max + '</b></span><span>' + (general ? 'Equivale a ' : 'Nota ') + '<b class="rv-nota">' + (completo ? notaTxt(nota) : '·') + '</b></span>' +
+        '<small>' + (general ? 'Entra al promedio de los entregables de sesión. ' : '') + 'Escala de 1,0 a 7,0 con exigencia de ' + (d.exigencia || 60) + '%: ' + min4 + ' de ' + max + ' puntos = 4,0' + (completo ? '' : ' · Faltan ' + niveles.filter(x => !x).length + ' criterios') + '</small>';
+      panel.querySelectorAll('.rv-n').forEach(b => { b.onclick = () => { niveles[Number(b.dataset.i)] = Number(b.dataset.k); pintar(); }; });
+    };
+    pintar();
+    const guardar = (publicar, btn) => M.ocupado(btn, async () => {
+      try {
+        const r = await M.api('guardarRevision', { respuesta_id: respuestaId, niveles: niveles, comentario: $('#rv-com', panel).value, publicar: publicar });
+        if (op.alGuardar) op.alGuardar(r.estado, r.revision.nota);
+        if (publicar && op.siguiente) { op.siguiente(); return; }
+        M.msg($('#rv-gmsg', panel), publicar ? 'Publicada: el estudiante ya la ve.' : 'Guardada sin publicar.', 'ok');
+      } catch (e) { M.msg($('#rv-gmsg', panel), e.message, 'mal'); }
+    });
+    $('#rv-guardar', panel).onclick = ev => guardar(false, ev.currentTarget);
+    $('#rv-publicar', panel).onclick = ev => guardar(true, ev.currentTarget);
+  }
+
+  async function revPorEstudiante(c) {
+    const R = D.rev;
+    const d = await M.api('listarRevisionEstudiante', { version_id: D.versionId, usuario_id: R.usuarioEst || '' });
+    if (!d.estudiante) { c.innerHTML = '<div class="tarjeta vacio">Aún no hay estudiantes inscritos.</div>'; return; }
+    R.usuarioEst = d.estudiante.id;
+    const e = d.estudiante;
+    const res = t => t.rubrica === 'sin_nota' ? '' : t.nota !== null && t.rubrica !== 'general' ? 'Nota ' + notaTxt(t.nota) : t.estado === 'publicada' || t.estado === 'revisada' || t.estado === 'reenviada' ? t.puntaje + ' de ' + t.maximo : '';
+    const modo = t => ({ general: 'Rúbrica general', hito: 'Rúbrica del hito', examen: 'Rúbrica del examen', sin_nota: 'Sin nota' })[t.rubrica] || 'Rúbrica';
+    c.innerHTML = '<div class="rv-est-cab">' + (e.foto_mini ? '<img src="' + esc(e.foto_mini) + '" alt="">' : '<span class="rv-ini gr">' + esc(iniciales(e.nombre)) + '</span>') +
+      '<label>Estudiante<select id="rv-est">' + d.estudiantes.map(x => '<option value="' + esc(x.id) + '"' + (x.id === e.id ? ' selected' : '') + '>' + esc(x.nombre + (x.organizacion || x.mencion ? ' · ' + (x.organizacion || x.mencion) : '')) + '</option>').join('') + '</select></label>' +
+      '<div class="rv-cifras"><div><small>Asistencia</small><b>' + (e.asistencia_pct === null ? '·' : e.asistencia_pct + '%') + '</b></div><div><small>Enviadas</small><b>' + e.enviadas + ' de ' + e.total + '</b></div><div><small>Por revisar</small><b class="' + (e.por_revisar ? 'n' : '') + '">' + e.por_revisar + '</b></div>' +
+      e.calificaciones.map(x => '<div><small>' + esc(x.componente.replace(/ y controles de lectura/, '')) + '</small><b class="c">' + notaTxt(x.nota) + '</b></div>').join('') + '</div>' +
+      '<button class="btn s" type="button" id="rv-word">Portafolio en Word</button></div><div id="rv-emsg"></div>' +
+      '<div class="rv-grid est"><section class="tabla rv-tabla-est"><table><thead><tr><th>Actividad</th><th>Se revisa con</th><th>Estado</th><th>Resultado</th></tr></thead><tbody>' +
+      (d.sesiones.length ? d.sesiones.map(s => '<tr class="rv-sesfila"><td colspan="4">Sesión ' + s.numero + ' · ' + esc(s.titulo) + (s.asistencia ? '' : ' · <span class="sub">sin asistencia</span>') + '</td></tr>' + s.tareas.map(t =>
+        '<tr class="' + (t.respuesta_id && !t.borrador ? 'rv-click' : '') + (t.respuesta_id === R.respSel ? ' activo' : '') + '" data-r="' + esc(t.respuesta_id) + '"><td>' + esc(t.titulo) + '</td><td>' + modo(t) + '</td><td>' + chipRev(t.estado, t.borrador) + '</td><td><b>' + res(t) + '</b></td></tr>').join('')).join('')
+        : '<tr><td colspan="4" class="vacio">Aún no hay sesiones abiertas.</td></tr>') + '</tbody></table></section><section class="rv-panel" id="rv-panel"><p class="sub">Elige una actividad enviada para revisarla.</p></section></div>';
+    $('#rv-est', c).onchange = ev => { R.usuarioEst = ev.target.value; R.respSel = ''; M.conVelo(() => revPorEstudiante(c)); };
+    const bw = $('#rv-word', c);
+    bw.onclick = () => M.ocupado(bw, async () => {
+      try { const r = await M.api('descargarPortafolio', { version_id: D.versionId, usuario_id: e.id }); M.descargarBase64(r.nombre, r.base64); }
+      catch (er) { M.msg('#rv-emsg', er.message, 'mal'); }
+    });
+    const abrir = rid => {
+      R.respSel = rid;
+      c.querySelectorAll('tr[data-r]').forEach(tr => tr.classList.toggle('activo', tr.dataset.r === rid));
+      M.conVelo(() => revisor($('#rv-panel', c), rid, { alGuardar: () => { actualizarContador(); M.conVelo(() => revPorEstudiante(c)); } }));
+    };
+    c.querySelectorAll('tr.rv-click').forEach(tr => { tr.onclick = () => abrir(tr.dataset.r); });
+    if (R.respSel && c.querySelector('tr.rv-click[data-r="' + R.respSel + '"]')) abrir(R.respSel);
   }
 
   /* ---------- Versiones ---------- */

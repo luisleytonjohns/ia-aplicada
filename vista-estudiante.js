@@ -253,9 +253,32 @@
       ? '<ul class="av-lista ev">' + cal.items.map(n => '<li><span class="peso nota">' + esc(n.nota) + '</span><span><b>' + esc(n.componente) + '</b><small>' + esc([n.fecha, n.comentario].filter(Boolean).join(' · ')) + '</small></span></li>').join('') + '</ul>'
       : '<div class="vacio-cal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16v-4M12 16V8M17 16v-7"/></svg><b>Aún no tienes calificaciones que mostrar.</b><p class="sub" style="margin:0">Cuando el docente publique una nota, aparecerá aquí con su retroalimentación.</p></div>') + '</section>';
     c.innerHTML = cab('Mi avance', obs ? 'Avance del curso' : 'Tu avance en el curso', obs ? 'Asistencia del curso y plan de evaluación.' : 'Asistencia, evaluaciones y calificaciones.') +
-      '<nav class="av-saltos"><a href="#avance" data-salto="av-asistencia">' + (obs ? 'Asistencia del curso' : 'Asistencia') + '</a><a href="#avance" data-salto="av-evaluaciones">Evaluaciones</a>' + (obs ? '' : '<a href="#avance" data-salto="av-calificaciones">Calificaciones</a>') + '</nav>' +
-      asis + ev + (obs ? '' : notas);
+      '<nav class="av-saltos"><a href="#avance" data-salto="av-asistencia">' + (obs ? 'Asistencia del curso' : 'Asistencia') + '</a><a href="#avance" data-salto="av-evaluaciones">Evaluaciones</a>' + (obs ? '' : '<a href="#avance" data-salto="av-calificaciones">Calificaciones</a><a href="#avance" data-salto="av-portafolio">Mi portafolio</a>') + '</nav>' +
+      asis + ev + (obs ? '' : notas + '<section class="tarjeta" id="av-portafolio"><div class="vacio">Cargando tu portafolio…</div></section>');
     c.querySelectorAll('[data-salto]').forEach(a => { a.onclick = e => { e.preventDefault(); const el = document.getElementById(a.dataset.salto); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; });
+    if (!obs) pintarPortafolio($('#av-portafolio', c), d.v);
+  }
+
+  /* ---------- Mi portafolio: todo el trabajo del curso con la retroalimentación, descargable en Word ---------- */
+  async function pintarPortafolio(el, v) {
+    let p;
+    try { p = await M.api('miPortafolio', { version_id: v.id }); } catch (e) { el.innerHTML = '<h2>Mi portafolio</h2><div class="msg mal">' + esc(e.message) + '</div>'; return; }
+    if (!document.body.contains(el)) return;
+    const Tx = T();
+    const chip = t => t.revision ? (t.rubrica && t.rubrica.tipo !== 'general' ? '<span class="chip info">Nota ' + Tx.nota(t.revision.nota) + '</span>' : '<span class="chip ok">' + t.revision.puntaje + ' de ' + t.revision.maximo + '</span>')
+      : t.estado !== 'enviada' ? '<span class="chip gris">Borrador</span>' : t.rubrica ? '<span class="chip gris">Sin revisar aún</span>' : '<span class="chip ok">Enviada</span>';
+    el.innerHTML = '<div class="port-cab"><div><h2>Mi portafolio</h2><p class="sub" style="margin:0">Todo tu trabajo del curso en un solo lugar: cada actividad con tu respuesta, la retroalimentación del docente y su resultado. Descárgalo para guardarlo o mostrarlo en tu trabajo.</p></div>' +
+      '<button class="btn p" type="button" id="port-word">Descargar en Word</button></div>' +
+      '<div class="port-res"><div><small>Enviadas</small><b>' + p.resumen.enviadas + '</b></div><div><small>Con retroalimentación</small><b>' + p.resumen.con_retro + '</b></div></div><div id="port-msg"></div>' +
+      (p.sesiones.length ? p.sesiones.map(s => '<div class="port-ses"><h3>Sesión ' + s.numero + ' · ' + esc(s.titulo) + '</h3><ul>' + s.tareas.map(t =>
+        '<li><details><summary><span>' + esc(t.titulo) + '</span>' + chip(t) + '</summary><div class="port-det"><p class="port-txt">' + esc(t.texto || 'Sin contenido.') + '</p>' +
+        (t.revision ? Tx.retroHTML(t.revision, t.rubrica) : '') + '</div></details></li>').join('') + '</ul></div>').join('')
+        : '<p class="sub">Aún no tienes actividades. Aparecerán aquí desde la primera sesión.</p>');
+    const b = $('#port-word', el);
+    b.onclick = () => M.ocupado(b, async () => {
+      try { const r = await M.api('descargarPortafolio', { version_id: v.id }); M.descargarBase64(r.nombre, r.base64); }
+      catch (e) { M.msg($('#port-msg', el), e.message, 'mal'); }
+    });
   }
 
   /** Enruta un menú del estudiante. Devuelve false si la ruta no es de estos menús. */
